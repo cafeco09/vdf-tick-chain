@@ -2,7 +2,13 @@ import hashlib
 import json
 import struct
 import unittest
-from vdf_tick_chain import HEADER_SIZE, TickBlock, VDFTickChain, compute_vdf
+from vdf_tick_chain import (
+    HEADER_SIZE,
+    TickBlock,
+    VDFTickChain,
+    compute_vdf,
+    generate_validator_keypair,
+)
 
 
 class TestVDFTickChain(unittest.TestCase):
@@ -52,7 +58,10 @@ class TestVDFTickChain(unittest.TestCase):
         packet = block.serialize()
         self.assertGreater(len(packet), HEADER_SIZE)
 
-        cmd, decoded = TickBlock.deserialize(packet, expected_validator_id=self.chain.validator_id)
+        cmd, decoded = TickBlock.deserialize(
+            packet,
+            expected_pubkey_hex=self.chain.validator_pubkey_hex,
+        )
         self.assertEqual(cmd, "tick")
         self.assertEqual(decoded.merkle_root, block.merkle_root)
         self.assertEqual(decoded.vdf_output, block.vdf_output)
@@ -123,7 +132,7 @@ class TestVDFTickChain(unittest.TestCase):
     def test_skipped_tick_height_rejected(self):
         block = self.chain.advance_tick()
         block.tick_height = 5
-        block.seal(self.chain.validator_id)
+        block.seal(self.chain.validator_private_key)
         self.assertFalse(self.chain.verify_chain())
 
     def test_wire_format_corruption_vectors(self):
@@ -156,16 +165,48 @@ class TestVDFTickChain(unittest.TestCase):
             vdf_steps=1,
             balances_snapshot=dict(self.chain.balances),
         )
-        evil_block.seal(self.chain.validator_id)
+        evil_block.seal(self.chain.validator_private_key)
         self.chain.chain.append(evil_block)
         self.assertFalse(self.chain.verify_chain())
 
     def test_reject_forged_validator_signature(self):
         block = self.chain.advance_tick()
-        block.validator_signature = "deadbeef" * 4
+        block.validator_signature = "00" * 64
         self.assertFalse(self.chain.verify_chain())
         with self.assertRaises(ValueError):
-            TickBlock.deserialize(block.serialize(), expected_validator_id=self.chain.validator_id)
+            TickBlock.deserialize(
+                block.serialize(),
+                expected_pubkey_hex=self.chain.validator_pubkey_hex,
+            )
+
+    def test_reject_rogue_ed25519_key(self):
+        rogue_priv, _ = generate_validator_keypair()
+        prev = self.chain.chain[-1]
+        rogue_block = TickBlock(
+            prev_hash=prev.merkle_root,
+            tick_height=1,
+            vdf_output=compute_vdf(prev.merkle_root, steps=500),
+            vdf_steps=500,
+            balances_snapshot=dict(self.chain.balances),
+        )
+        rogue_block.seal(rogue_priv)
+        self.chain.chain.append(rogue_block)
+        self.assertFalse(self.chain.verify_chain())
+        with self.assertRaises(ValueError):
+            TickBlock.deserialize(
+                rogue_block.serialize(),
+                expected_pubkey_hex=self.chain.validator_pubkey_hex,
+            )
+
+    def test_verifier_only_node_cannot_mint(self):
+        verifier = VDFTickChain(
+            vdf_steps_per_tick=500,
+            validator_pubkey_hex=self.chain.validator_pubkey_hex,
+            genesis_block=self.chain.chain[0],
+        )
+        self.assertTrue(verifier.verify_chain())
+        with self.assertRaises(PermissionError):
+            verifier.advance_tick()
 
 
 if __name__ == "__main__":

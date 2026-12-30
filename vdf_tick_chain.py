@@ -3,8 +3,9 @@ vdf_tick_chain.py
 
 Reference prototype for a Time-First VDF Tick Blockchain.
 Anchors scheduled coin releases directly to a sequential, non-parallelizable
-tick counter (simulated via iterative SHA-256) and includes a 24-byte P2P
-wire-format serializer/deserializer.
+tick counter (simulated via iterative SHA-256), signs blocks with real
+Ed25519 asymmetric signatures, and includes a 24-byte P2P wire-format
+serializer/deserializer.
 """
 
 from __future__ import annotations
@@ -14,6 +15,12 @@ import json
 import struct
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Tuple
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 
 MAGIC_BYTES = b"VDFT"  # 4-byte network magic
 HEADER_SIZE = 24       # 4 (magic) + 12 (cmd) + 4 (payload_len) + 4 (checksum)
@@ -33,10 +40,38 @@ def compute_merkle_root(payload: Dict[str, Any]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
-def compute_validator_signature(merkle_root: str, validator_id: str = "local-validator") -> str:
-    """Deterministic placeholder signature binding merkle_root to validator_id."""
-    sig_input = f"{merkle_root}:{validator_id}".encode("utf-8")
-    return hashlib.sha256(sig_input).hexdigest()[:32]
+def generate_validator_keypair() -> Tuple[Ed25519PrivateKey, str]:
+    """Generates an Ed25519 keypair, returning (private_key, raw_pubkey_hex)."""
+    priv = Ed25519PrivateKey.generate()
+    pub_hex = priv.public_key().public_bytes_raw().hex()
+    return priv, pub_hex
+
+
+def pubkey_hex_from_private(private_key: Ed25519PrivateKey) -> str:
+    """Extracts the 32-byte raw Ed25519 public key as a 64-char hex string."""
+    return private_key.public_key().public_bytes_raw().hex()
+
+
+def sign_merkle_root(merkle_root: str, private_key: Ed25519PrivateKey) -> str:
+    """Signs a block's merkle_root with Ed25519, returning a 64-byte hex signature."""
+    sig = private_key.sign(bytes.fromhex(merkle_root))
+    return sig.hex()
+
+
+def verify_merkle_root_signature(
+    merkle_root: str,
+    signature_hex: str,
+    pubkey_hex: str,
+) -> bool:
+    """Verifies an Ed25519 signature over merkle_root using the raw public key hex."""
+    if not merkle_root or not signature_hex or not pubkey_hex:
+        return False
+    try:
+        pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pubkey_hex))
+        pub.verify(bytes.fromhex(signature_hex), bytes.fromhex(merkle_root))
+        return True
+    except (InvalidSignature, ValueError):
+        return False
 
 
 @dataclass
@@ -69,6 +104,7 @@ class TickBlock:
     events: List[Dict[str, Any]] = field(default_factory=list)
     balances_snapshot: Dict[str, int] = field(default_factory=dict)
     merkle_root: str = ""
+    validator_pubkey: str = ""
     validator_signature: str = ""
 
     def body_dict(self) -> Dict[str, Any]:
@@ -88,20 +124,25 @@ class TickBlock:
             "events": self.events,
         }
 
-    def seal(self, validator_id: str = "local-validator") -> None:
+    def seal(self, private_key: Ed25519PrivateKey) -> None:
         self.merkle_root = compute_merkle_root(self.body_dict())
-        self.validator_signature = compute_validator_signature(self.merkle_root, validator_id)
+        self.validator_pubkey = pubkey_hex_from_private(private_key)
+        self.validator_signature = sign_merkle_root(self.merkle_root, private_key)
 
-    def verify_signature(self, validator_id: str = "local-validator") -> bool:
-        if not self.merkle_root or not self.validator_signature:
+    def verify_signature(self, expected_pubkey_hex: Optional[str] = None) -> bool:
+        if expected_pubkey_hex is not None and self.validator_pubkey != expected_pubkey_hex:
             return False
-        expected = compute_validator_signature(self.merkle_root, validator_id)
-        return self.validator_signature == expected
+        return verify_merkle_root_signature(
+            self.merkle_root,
+            self.validator_signature,
+            self.validator_pubkey,
+        )
 
     def to_dict(self) -> Dict[str, Any]:
         data = self.body_dict()
         data["integrity_footer"] = {
             "merkle_root": self.merkle_root,
+            "validator_pubkey": self.validator_pubkey,
             "validator_signature": self.validator_signature,
         }
         return data
@@ -118,7 +159,7 @@ class TickBlock:
     def deserialize(
         cls,
         packet: bytes,
-        expected_validator_id: Optional[str] = None,
+        expected_pubkey_hex: Optional[str] = None,
     ) -> Tuple[str, "TickBlock"]:
         if len(packet) < HEADER_SIZE:
             raise ValueError(f"Packet too short: {len(packet)} bytes (need >= {HEADER_SIZE})")
@@ -151,6 +192,7 @@ class TickBlock:
             events=data["events"],
             balances_snapshot=state["balances_snapshot"],
             merkle_root=footer["merkle_root"],
+            validator_pubkey=footer["validator_pubkey"],
             validator_signature=footer["validator_signature"],
         )
 
@@ -158,8 +200,8 @@ class TickBlock:
         if expected_root != block.merkle_root:
             raise ValueError("Merkle root mismatch: block contents tampered")
 
-        if expected_validator_id is not None and not block.verify_signature(expected_validator_id):
-            raise ValueError("Validator signature mismatch: block authenticity failed")
+        if expected_pubkey_hex is not None and not block.verify_signature(expected_pubkey_hex):
+            raise ValueError("Ed25519 signature verification failed")
 
         cmd = cmd_bytes.rstrip(b"\x00").decode("ascii")
         return cmd, block
@@ -170,18 +212,40 @@ class VDFTickChain:
         self,
         initial_balances: Optional[Dict[str, int]] = None,
         vdf_steps_per_tick: int = 25_000,
-        validator_id: str = "local-validator",
+        validator_private_key: Optional[Ed25519PrivateKey] = None,
+        validator_pubkey_hex: Optional[str] = None,
+        genesis_block: Optional[TickBlock] = None,
     ):
         self.vdf_steps = vdf_steps_per_tick
-        self.validator_id = validator_id
+        if validator_private_key is not None:
+            self.validator_private_key: Optional[Ed25519PrivateKey] = validator_private_key
+            self.validator_pubkey_hex = pubkey_hex_from_private(validator_private_key)
+        elif validator_pubkey_hex is not None:
+            self.validator_private_key = None
+            self.validator_pubkey_hex = validator_pubkey_hex
+        else:
+            priv, pub_hex = generate_validator_keypair()
+            self.validator_private_key = priv
+            self.validator_pubkey_hex = pub_hex
+
         self.balances: Dict[str, int] = dict(initial_balances or {"Alice": 100, "Bob": 20, "Charlie": 0})
         self.scheduled_releases: List[ScheduledRelease] = []
         self.pending_events: List[EventAttestation] = []
         self.chain: List[TickBlock] = []
         self.tick_height = 0
-        self._mine_genesis()
+
+        if genesis_block is not None:
+            self.chain.append(genesis_block)
+        else:
+            self._mine_genesis()
+
+    def _require_private_key(self) -> Ed25519PrivateKey:
+        if self.validator_private_key is None:
+            raise PermissionError("Verifier-only node does not hold a validator private key")
+        return self.validator_private_key
 
     def _mine_genesis(self) -> None:
+        priv = self._require_private_key()
         vdf_out = compute_vdf("GENESIS_SEED", self.vdf_steps)
         genesis = TickBlock(
             prev_hash="0" * 64,
@@ -190,7 +254,7 @@ class VDFTickChain:
             vdf_steps=self.vdf_steps,
             balances_snapshot=dict(self.balances),
         )
-        genesis.seal(self.validator_id)
+        genesis.seal(priv)
         self.chain.append(genesis)
 
     def schedule_transfer(self, sender: str, receiver: str, amount: int, release_tick: int) -> Tuple[bool, str]:
@@ -222,6 +286,7 @@ class VDFTickChain:
         return event
 
     def advance_tick(self) -> TickBlock:
+        priv = self._require_private_key()
         prev = self.chain[-1]
         self.tick_height += 1
         vdf_out = compute_vdf(prev.merkle_root, self.vdf_steps)
@@ -255,7 +320,7 @@ class VDFTickChain:
             events=events_to_include,
             balances_snapshot=dict(self.balances),
         )
-        block.seal(self.validator_id)
+        block.seal(priv)
         self.chain.append(block)
         return block
 
@@ -265,7 +330,7 @@ class VDFTickChain:
                 return False
             if compute_merkle_root(block.body_dict()) != block.merkle_root:
                 return False
-            if not block.verify_signature(self.validator_id):
+            if not block.verify_signature(self.validator_pubkey_hex):
                 return False
             if i == 0:
                 if block.tick_height != 0 or block.vdf_output != compute_vdf("GENESIS_SEED", self.vdf_steps):

@@ -13,11 +13,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run demo, block inspector, and unit tests
+      - name: Install dependencies
+        run: pip install cryptography
+      - name: Run demo, P2P simulation, and unit tests
         run: |
           mkdir -p results
           python3 demo.py | tee results/demo_output.txt
-          python3 inspect_block.py | tee results/inspect_output.txt
+          python3 p2p_demo.py | tee results/p2p_output.txt
           python3 -m unittest -v test_vdf_tick_chain.py 2>&1 | tee results/test_output.txt
       - name: Commit results
         if: github.event_name == 'push'
