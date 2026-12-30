@@ -2,20 +2,23 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches: [ main ]
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v7
 
       - name: Set up Python
@@ -25,21 +28,35 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then
-            pip install -r requirements.txt
-          else
-            pip install cryptography
+          python3 -m pip install --upgrade pip
+          pip install cryptography
+
+      - name: Run tests and simulations and save results
+        run: |
+          set -euo pipefail
+          mkdir -p results
+
+          {
+            echo "=== Core Tests (test_vdf_tick_chain.py) ==="
+            python3 -m unittest -v test_vdf_tick_chain.py 2>&1
+            echo ""
+            echo "=== Package Tests (tests/) ==="
+            python3 -m unittest discover -s tests -v 2>&1
+          } | tee results/test_output.txt
+
+          python3 inspect_block.py | tee results/inspect_output.txt
+          python3 fork_drift_sim.py | tee results/fork_drift_output.txt
+          python3 p2p_demo.py | tee results/p2p_output.txt
+
+      - name: Commit updated results
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/
+          if git diff --cached --quiet; then
+            echo "No changes in results/ to commit."
+            exit 0
           fi
-
-      - name: Run core unit tests
-        run: python -m unittest -v test_vdf_tick_chain.py
-
-      - name: Run multi-validator and VDF quarantine tests
-        run: python -m unittest discover -s tests -v
-
-      - name: Run block inspection and tamper check
-        run: python inspect_block.py
-
-      - name: Run hardware-drift fork simulation
-        run: python fork_drift_sim.py
+          git commit -m "Update test results [skip ci]"
+          git push origin HEAD:main
