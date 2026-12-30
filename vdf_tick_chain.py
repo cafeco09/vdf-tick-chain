@@ -33,6 +33,12 @@ def compute_merkle_root(payload: Dict[str, Any]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def compute_validator_signature(merkle_root: str, validator_id: str = "local-validator") -> str:
+    """Deterministic placeholder signature binding merkle_root to validator_id."""
+    sig_input = f"{merkle_root}:{validator_id}".encode("utf-8")
+    return hashlib.sha256(sig_input).hexdigest()[:32]
+
+
 @dataclass
 class ScheduledRelease:
     sender: str
@@ -84,8 +90,13 @@ class TickBlock:
 
     def seal(self, validator_id: str = "local-validator") -> None:
         self.merkle_root = compute_merkle_root(self.body_dict())
-        sig_input = f"{self.merkle_root}:{validator_id}".encode("utf-8")
-        self.validator_signature = hashlib.sha256(sig_input).hexdigest()[:32]
+        self.validator_signature = compute_validator_signature(self.merkle_root, validator_id)
+
+    def verify_signature(self, validator_id: str = "local-validator") -> bool:
+        if not self.merkle_root or not self.validator_signature:
+            return False
+        expected = compute_validator_signature(self.merkle_root, validator_id)
+        return self.validator_signature == expected
 
     def to_dict(self) -> Dict[str, Any]:
         data = self.body_dict()
@@ -96,10 +107,6 @@ class TickBlock:
         return data
 
     def serialize(self, cmd: str = "tick") -> bytes:
-        """
-        Packs the TickBlock into a contiguous wire-format byte stream:
-        [4-byte magic][12-byte cmd][4-byte payload_len][4-byte checksum][UTF-8 JSON payload]
-        """
         payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
         cmd_bytes = cmd.encode("ascii")[:12].ljust(12, b"\x00")
         payload_len = len(payload)
@@ -108,8 +115,11 @@ class TickBlock:
         return p2p_header + payload
 
     @classmethod
-    def deserialize(cls, packet: bytes) -> Tuple[str, "TickBlock"]:
-        """Unpacks and verifies the P2P header, checksum, and block integrity root."""
+    def deserialize(
+        cls,
+        packet: bytes,
+        expected_validator_id: Optional[str] = None,
+    ) -> Tuple[str, "TickBlock"]:
         if len(packet) < HEADER_SIZE:
             raise ValueError(f"Packet too short: {len(packet)} bytes (need >= {HEADER_SIZE})")
 
@@ -148,6 +158,9 @@ class TickBlock:
         if expected_root != block.merkle_root:
             raise ValueError("Merkle root mismatch: block contents tampered")
 
+        if expected_validator_id is not None and not block.verify_signature(expected_validator_id):
+            raise ValueError("Validator signature mismatch: block authenticity failed")
+
         cmd = cmd_bytes.rstrip(b"\x00").decode("ascii")
         return cmd, block
 
@@ -157,8 +170,10 @@ class VDFTickChain:
         self,
         initial_balances: Optional[Dict[str, int]] = None,
         vdf_steps_per_tick: int = 25_000,
+        validator_id: str = "local-validator",
     ):
         self.vdf_steps = vdf_steps_per_tick
+        self.validator_id = validator_id
         self.balances: Dict[str, int] = dict(initial_balances or {"Alice": 100, "Bob": 20, "Charlie": 0})
         self.scheduled_releases: List[ScheduledRelease] = []
         self.pending_events: List[EventAttestation] = []
@@ -175,11 +190,10 @@ class VDFTickChain:
             vdf_steps=self.vdf_steps,
             balances_snapshot=dict(self.balances),
         )
-        genesis.seal()
+        genesis.seal(self.validator_id)
         self.chain.append(genesis)
 
     def schedule_transfer(self, sender: str, receiver: str, amount: int, release_tick: int) -> Tuple[bool, str]:
-        """Immediately escrows funds and locks release to a future VDF tick_height."""
         if amount <= 0:
             return False, "REJECTED: amount must be positive"
         if release_tick <= self.tick_height:
@@ -195,7 +209,6 @@ class VDFTickChain:
         return True, f"LOCKED: {amount} coins from {sender} -> {receiver} (Unlocks at Tick #{release_tick})"
 
     def record_event(self, entity_id: str, start_tick: int, end_tick: int, state_hash: str) -> EventAttestation:
-        """Queues a causal event attestation to be anchored in the next tick block."""
         if end_tick < start_tick:
             raise ValueError("end_tick cannot precede start_tick")
         event = EventAttestation(
@@ -209,7 +222,6 @@ class VDFTickChain:
         return event
 
     def advance_tick(self) -> TickBlock:
-        """Advances the global clock by 1 sequential VDF tick and settles due releases."""
         prev = self.chain[-1]
         self.tick_height += 1
         vdf_out = compute_vdf(prev.merkle_root, self.vdf_steps)
@@ -243,17 +255,20 @@ class VDFTickChain:
             events=events_to_include,
             balances_snapshot=dict(self.balances),
         )
-        block.seal()
+        block.seal(self.validator_id)
         self.chain.append(block)
         return block
 
     def verify_chain(self) -> bool:
-        """Verifies hash links, tick monotonicity, merkle roots, and sequential VDF outputs."""
         for i, block in enumerate(self.chain):
+            if block.vdf_steps != self.vdf_steps:
+                return False
             if compute_merkle_root(block.body_dict()) != block.merkle_root:
                 return False
+            if not block.verify_signature(self.validator_id):
+                return False
             if i == 0:
-                if block.tick_height != 0 or block.vdf_output != compute_vdf("GENESIS_SEED", block.vdf_steps):
+                if block.tick_height != 0 or block.vdf_output != compute_vdf("GENESIS_SEED", self.vdf_steps):
                     return False
             else:
                 prev = self.chain[i - 1]
@@ -261,6 +276,6 @@ class VDFTickChain:
                     return False
                 if block.tick_height != prev.tick_height + 1:
                     return False
-                if block.vdf_output != compute_vdf(prev.merkle_root, block.vdf_steps):
+                if block.vdf_output != compute_vdf(prev.merkle_root, self.vdf_steps):
                     return False
         return True
