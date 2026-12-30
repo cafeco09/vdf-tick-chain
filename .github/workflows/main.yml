@@ -1,0 +1,23 @@
+cd ~/vdf-tick-chain
+mkdir -p .github/workflows
+cat <<'EOF' > .github/workflows/tests.yml
+name: VDF Tick Chain Tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run demo
+        run: python3 demo.py
+      - name: Run unit tests
+        run: python3 -m unittest -v test_vdf_tick_chain.py
+EOF
+git add .github/workflows/tests.yml
+git commit -m "Add GitHub Actions workflow for demo and tests"
+git push
