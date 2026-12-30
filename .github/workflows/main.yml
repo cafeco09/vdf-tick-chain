@@ -30,6 +30,8 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           pip install cryptography
+          pip install --only-binary chiavdf chiavdf
+          python3 -c "import importlib.metadata, chiavdf; print('chiavdf', importlib.metadata.version('chiavdf'))"
 
       - name: Run tests and simulations and save results
         run: |
