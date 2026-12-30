@@ -1,7 +1,0 @@
-Genesis (Tick #0) | Balances: {'Alice': 100, 'Bob': 20, 'Charlie': 0}
-[Schedule] LOCKED: 40 coins from Alice -> Bob (Unlocks at Tick #3)
-[Double-Spend Test] REJECTED: Alice has insufficient available balance (60 < 70)
-Tick #1 | cmd=tick | wire=725 bytes (hdr=24B) | vdf=3a04740cf905767c... | unlocked=0 | balances={'Alice': 60, 'Bob': 20, 'Charlie': 0}
-Tick #2 | cmd=tick | wire=725 bytes (hdr=24B) | vdf=e78b9f1b75a13630... | unlocked=0 | balances={'Alice': 60, 'Bob': 20, 'Charlie': 0}
-Tick #3 | cmd=tick | wire=809 bytes (hdr=24B) | vdf=eefd9531d534f60c... | unlocked=1 | balances={'Alice': 60, 'Bob': 60, 'Charlie': 0}
-Full chain valid: True
