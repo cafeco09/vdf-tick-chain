@@ -1,0 +1,11 @@
+test_chain_verification_detects_tampered_block (test_vdf_tick_chain.TestVDFTickChain.test_chain_verification_detects_tampered_block) ... ok
+test_genesis_initial_state (test_vdf_tick_chain.TestVDFTickChain.test_genesis_initial_state) ... ok
+test_reject_past_or_current_release_tick (test_vdf_tick_chain.TestVDFTickChain.test_reject_past_or_current_release_tick) ... ok
+test_scheduled_release_and_double_spend_prevention (test_vdf_tick_chain.TestVDFTickChain.test_scheduled_release_and_double_spend_prevention) ... ok
+test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_detects_tampering) ... ok
+test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.005s
+
+OK
