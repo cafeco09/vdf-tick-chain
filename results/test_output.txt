@@ -6,6 +6,6 @@ test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wi
 test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 0.005s
+Ran 6 tests in 0.004s
 
 OK
