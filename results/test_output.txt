@@ -1,19 +1,23 @@
-test_vdf_tick_chain (unittest.loader._FailedTest.test_vdf_tick_chain) ... ERROR
+test_chain_verification_detects_tampered_block (test_vdf_tick_chain.TestVDFTickChain.test_chain_verification_detects_tampered_block) ... ok
+test_exact_balance_drain_and_overspend (test_vdf_tick_chain.TestVDFTickChain.test_exact_balance_drain_and_overspend) ... ok
+test_genesis_initial_state (test_vdf_tick_chain.TestVDFTickChain.test_genesis_initial_state) ... ok
+test_inverted_event_window_rejected (test_vdf_tick_chain.TestVDFTickChain.test_inverted_event_window_rejected) ... ok
+test_multiple_simultaneous_unlocks (test_vdf_tick_chain.TestVDFTickChain.test_multiple_simultaneous_unlocks) ... ok
+test_reject_forged_validator_signature (test_vdf_tick_chain.TestVDFTickChain.test_reject_forged_validator_signature) ... ok
+test_reject_past_or_current_release_tick (test_vdf_tick_chain.TestVDFTickChain.test_reject_past_or_current_release_tick) ... ok
+test_reject_rogue_ed25519_key (test_vdf_tick_chain.TestVDFTickChain.test_reject_rogue_ed25519_key) ... ok
+test_reject_vdf_difficulty_downgrade (test_vdf_tick_chain.TestVDFTickChain.test_reject_vdf_difficulty_downgrade) ... ok
+test_reject_zero_and_negative_amounts (test_vdf_tick_chain.TestVDFTickChain.test_reject_zero_and_negative_amounts) ... ok
+test_scheduled_release_and_double_spend_prevention (test_vdf_tick_chain.TestVDFTickChain.test_scheduled_release_and_double_spend_prevention) ... ok
+test_self_transfer_escrow_and_supply_conservation (test_vdf_tick_chain.TestVDFTickChain.test_self_transfer_escrow_and_supply_conservation) ... ok
+test_skipped_tick_height_rejected (test_vdf_tick_chain.TestVDFTickChain.test_skipped_tick_height_rejected) ... ok
+test_unknown_sender_and_new_receiver (test_vdf_tick_chain.TestVDFTickChain.test_unknown_sender_and_new_receiver) ... ok
+test_verifier_only_node_cannot_mint (test_vdf_tick_chain.TestVDFTickChain.test_verifier_only_node_cannot_mint) ... ok
+test_wire_format_corruption_vectors (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_corruption_vectors) ... ok
+test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_detects_tampering) ... ok
+test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
 
-======================================================================
-ERROR: test_vdf_tick_chain (unittest.loader._FailedTest.test_vdf_tick_chain)
 ----------------------------------------------------------------------
-ImportError: Failed to import test module: test_vdf_tick_chain
-Traceback (most recent call last):
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/unittest/loader.py", line 162, in loadTestsFromName
-    module = __import__(module_name)
-             ^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/vdf-tick-chain/vdf-tick-chain/test_vdf_tick_chain.py", line 5, in <module>
-    from vdf_tick_chain import (
-ModuleNotFoundError: No module named 'vdf_tick_chain'
+Ran 18 tests in 0.012s
 
-
-----------------------------------------------------------------------
-Ran 1 test in 0.000s
-
-FAILED (errors=1)
+OK
