@@ -19,11 +19,16 @@ test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wi
 test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.017s
+Ran 18 tests in 0.015s
 
 OK
 
 === Package Tests (tests/) ===
+test_chain_roundtrip_and_wire_format (test_chiavdf.TestRealChiaVDF.test_chain_roundtrip_and_wire_format) ... ok
+test_prove_and_verify_roundtrip (test_chiavdf.TestRealChiaVDF.test_prove_and_verify_roundtrip) ... ok
+test_rejects_missing_malformed_and_corrupted_forms (test_chiavdf.TestRealChiaVDF.test_rejects_missing_malformed_and_corrupted_forms) ... ok
+test_rejects_non_positive_steps (test_chiavdf.TestRealChiaVDF.test_rejects_non_positive_steps) ... ok
+test_rejects_wrong_seed_steps_and_swapped_proof (test_chiavdf.TestRealChiaVDF.test_rejects_wrong_seed_steps_and_swapped_proof) ... ok
 test_equivocation_bans_validator (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_equivocation_bans_validator) ... ok
 test_fork_choice_prefers_leader_signed_branch (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_fork_choice_prefers_leader_signed_branch) ... ok
 test_fork_choice_rejects_excessive_speedup (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_fork_choice_rejects_excessive_speedup) ... ok
@@ -44,6 +49,6 @@ test_reject_wrong_pubkey_signature (test_tx_signatures.TestTransactionSignatures
 test_signed_transfer_succeeds_and_advances_nonce (test_tx_signatures.TestTransactionSignatures.test_signed_transfer_succeeds_and_advances_nonce) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.011s
+Ran 23 tests in 0.713s
 
 OK
