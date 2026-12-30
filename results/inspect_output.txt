@@ -3,8 +3,8 @@
   "magic": "VDFT",
   "cmd": "tick",
   "payload_len": 1181,
-  "checksum_hex": "eaee9bab",
-  "header_hex": "564446547469636b00000000000000000000049deaee9bab",
+  "checksum_hex": "52a62cdc",
+  "header_hex": "564446547469636b00000000000000000000049d52a62cdc",
   "total_wire_bytes": 1205
 }
 
@@ -61,8 +61,8 @@
   ],
   "integrity_footer": {
     "merkle_root": "c0dd1c09c9b79b34779c9d39ca743d08f2acdbee1d9da3efea4d58ff8c09337c",
-    "validator_pubkey": "986b9bf23ad7ea62ba4c7e215fda2e30e90055f3249a31785e789ea9a88a32fe",
-    "validator_signature": "55f073a19272feb1810e9307b46cfff4c61b0e95bac5fe9194bf26ef6bfa4fdc1aecf2ccafd01f856d9c017dcc0808ac84763b7f142b989e6ec1702b55502a09"
+    "validator_pubkey": "859d67cc1ba0947ec72d280a8c307c6169e5b69067122e7aba5f730738286b5b",
+    "validator_signature": "a8fe26b17e1894072e73358b6cffbcbfa14509a1162b2c57f13870aa0eccad6c41e5b01773f2726c96f628c3175eea7af975599c35d4709decf09569d0eb550f"
   }
 }
 
