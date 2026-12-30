@@ -1,4 +1,5 @@
 cd ~/vdf-tick-chain
+rm -f .github/workflows/main.yml
 mkdir -p .github/workflows
 cat <<'EOF' > .github/workflows/tests.yml
 name: VDF Tick Chain Tests
@@ -18,6 +19,6 @@ jobs:
       - name: Run unit tests
         run: python3 -m unittest -v test_vdf_tick_chain.py
 EOF
-git add .github/workflows/tests.yml
-git commit -m "Add GitHub Actions workflow for demo and tests"
+git add -A .github/workflows
+git commit -m "Fix GitHub Actions workflow YAML"
 git push
