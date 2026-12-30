@@ -1,30 +1,45 @@
-name: VDF Tick Chain Tests
+name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.13"
+
       - name: Install dependencies
-        run: pip install cryptography
-      - name: Run demo, P2P simulation, and unit tests
         run: |
-          mkdir -p results
-          python3 demo.py | tee results/demo_output.txt
-          python3 p2p_demo.py | tee results/p2p_output.txt
-          python3 -m unittest -v test_vdf_tick_chain.py 2>&1 | tee results/test_output.txt
-      - name: Commit results
-        if: github.event_name == 'push'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results/
-          git diff --cached --quiet || (git commit -m "Update test results [skip ci]" && git push)
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          else
+            pip install cryptography
+          fi
+
+      - name: Run core unit tests
+        run: python -m unittest -v test_vdf_tick_chain.py
+
+      - name: Run multi-validator and VDF quarantine tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run block inspection and tamper check
+        run: python inspect_block.py
+
+      - name: Run hardware-drift fork simulation
+        run: python fork_drift_sim.py
