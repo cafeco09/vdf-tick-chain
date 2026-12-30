@@ -12,6 +12,8 @@ from .core import (
     generate_validator_keypair,
     pubkey_hex_from_private,
     sign_merkle_root,
+    sign_transfer,
+    transfer_signing_bytes,
     verify_merkle_root_signature,
     verify_signature,
 )
@@ -31,6 +33,8 @@ __all__ = [
     "generate_validator_keypair",
     "pubkey_hex_from_private",
     "sign_merkle_root",
+    "sign_transfer",
+    "transfer_signing_bytes",
     "verify_merkle_root_signature",
     "verify_signature",
     "verify_vdf",

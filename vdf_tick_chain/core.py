@@ -40,6 +40,40 @@ def sign_merkle_root(merkle_root: str, private_key: Ed25519PrivateKey) -> str:
     return private_key.sign(bytes.fromhex(merkle_root)).hex()
 
 
+def transfer_signing_bytes(
+    sender: str,
+    receiver: str,
+    amount: int,
+    release_tick: int,
+    nonce: int = 0,
+) -> bytes:
+    """Canonical bytes signed by a sender to authorize a scheduled transfer."""
+    return json.dumps(
+        {
+            "sender": sender,
+            "receiver": receiver,
+            "amount": amount,
+            "release_tick": release_tick,
+            "nonce": nonce,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def sign_transfer(
+    private_key: Ed25519PrivateKey,
+    sender: str,
+    receiver: str,
+    amount: int,
+    release_tick: int,
+    nonce: int = 0,
+) -> str:
+    """Signs a scheduled transfer payload using the sender's Ed25519 private key."""
+    msg = transfer_signing_bytes(sender, receiver, amount, release_tick, nonce)
+    return private_key.sign(msg).hex()
+
+
 def verify_signature(pubkey_hex: str, msg: bytes, sig_hex: str) -> bool:
     """Single Ed25519 verification gate used by block and transfer paths."""
     if not pubkey_hex or not sig_hex:
@@ -68,6 +102,8 @@ class ScheduledRelease:
     amount: int
     release_tick: int
     status: str = "LOCKED"
+    nonce: Optional[int] = None
+    signature_hex: str = ""
 
 
 @dataclass
@@ -211,11 +247,18 @@ class VDFTickChain:
         validator_pubkey_hex: Optional[str] = None,
         genesis_block: Optional[TickBlock] = None,
         config: Optional[ChainConfig] = None,
+        account_pubkeys: Optional[Dict[str, str]] = None,
+        require_tx_signatures: Optional[bool] = None,
     ):
         self.config = config or ChainConfig(vdf_steps=vdf_steps_per_tick)
         self.vdf_steps = self.config.vdf_steps
         self.vdf_mode = self.config.vdf_mode
         self.mode = self.config.mode
+        self.require_tx_signatures = (
+            self.config.require_tx_signatures
+            if require_tx_signatures is None
+            else require_tx_signatures
+        )
 
         if validator_private_key is not None:
             self.validator_private_key: Optional[Ed25519PrivateKey] = validator_private_key
@@ -228,6 +271,12 @@ class VDFTickChain:
             self.validator_private_key = priv
             self.validator_pubkey_hex = pub_hex
 
+        self.account_pubkeys: Dict[str, str] = {}
+        self.account_nonces: Dict[str, int] = {}
+        if account_pubkeys:
+            for account, pub_hex in account_pubkeys.items():
+                self.register_account(account, pub_hex)
+
         self.balances: Dict[str, int] = dict(initial_balances or {"Alice": 100, "Bob": 20, "Charlie": 0})
         self.scheduled_releases: List[ScheduledRelease] = []
         self.pending_events: List[EventAttestation] = []
@@ -238,6 +287,20 @@ class VDFTickChain:
             self.chain.append(genesis_block)
         else:
             self._mine_genesis()
+
+    def register_account(self, account: str, pubkey_hex: str) -> None:
+        """Registers and validates an Ed25519 public key for tx-level authorization."""
+        if not account:
+            raise ValueError("Account name cannot be empty")
+        try:
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(pubkey_hex))
+        except ValueError as exc:
+            raise ValueError(f"Invalid Ed25519 public key hex for account {account!r}") from exc
+        self.account_pubkeys[account] = pubkey_hex
+        self.account_nonces.setdefault(account, 0)
+
+    def next_nonce(self, sender: str) -> int:
+        return self.account_nonces.get(sender, 0)
 
     def _require_private_key(self) -> Ed25519PrivateKey:
         if self.validator_private_key is None:
@@ -264,7 +327,30 @@ class VDFTickChain:
         receiver: str,
         amount: int,
         release_tick: int,
+        signature_hex: Optional[str] = None,
+        nonce: Optional[int] = None,
     ) -> Tuple[bool, str]:
+        must_verify = (
+            self.require_tx_signatures
+            or (sender in self.account_pubkeys)
+            or (signature_hex is not None)
+        )
+        tx_nonce: Optional[int] = None
+
+        if must_verify:
+            pubkey_hex = self.account_pubkeys.get(sender)
+            if not pubkey_hex:
+                return False, f"REJECTED: no registered Ed25519 pubkey for sender {sender!r}"
+            if not signature_hex:
+                return False, "REJECTED: missing Ed25519 transfer signature"
+            expected_nonce = self.account_nonces.get(sender, 0)
+            tx_nonce = expected_nonce if nonce is None else nonce
+            if tx_nonce != expected_nonce:
+                return False, f"REJECTED: invalid nonce ({tx_nonce} != expected {expected_nonce})"
+            msg = transfer_signing_bytes(sender, receiver, amount, release_tick, tx_nonce)
+            if not verify_signature(pubkey_hex, msg, signature_hex):
+                return False, "REJECTED: invalid Ed25519 transfer signature"
+
         if amount <= 0:
             return False, "REJECTED: amount must be positive"
         if release_tick <= self.tick_height:
@@ -274,8 +360,18 @@ class VDFTickChain:
             return False, f"REJECTED: {sender} has insufficient available balance ({available} < {amount})"
 
         self.balances[sender] = available - amount
+        if must_verify and tx_nonce is not None:
+            self.account_nonces[sender] = tx_nonce + 1
+
         self.scheduled_releases.append(
-            ScheduledRelease(sender=sender, receiver=receiver, amount=amount, release_tick=release_tick)
+            ScheduledRelease(
+                sender=sender,
+                receiver=receiver,
+                amount=amount,
+                release_tick=release_tick,
+                nonce=tx_nonce,
+                signature_hex=signature_hex or "",
+            )
         )
         return True, f"LOCKED: {amount} coins from {sender} -> {receiver} (Unlocks at Tick #{release_tick})"
 
