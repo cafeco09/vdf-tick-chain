@@ -19,7 +19,7 @@ test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wi
 test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.016s
+Ran 18 tests in 0.020s
 
 OK
 
@@ -44,6 +44,9 @@ test_leader_election_is_deterministic (test_multi_validator.TestMultiValidatorAn
 test_mode_mismatch_rejected_on_deserialize (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_mode_mismatch_rejected_on_deserialize) ... ok
 test_non_leader_block_rejected (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_non_leader_block_rejected) ... ok
 test_real_vdf_mode_refuses_without_chiavdf (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_real_vdf_mode_refuses_without_chiavdf) ... ok
+test_full_node_replay_from_blocks_alone (test_scheduled_tx_replay.TestScheduledTxReplay.test_full_node_replay_from_blocks_alone) ... ok
+test_replay_rejects_balance_snapshot_mismatch (test_scheduled_tx_replay.TestScheduledTxReplay.test_replay_rejects_balance_snapshot_mismatch) ... ok
+test_replay_rejects_tampered_scheduled_tx_signature (test_scheduled_tx_replay.TestScheduledTxReplay.test_replay_rejects_tampered_scheduled_tx_signature) ... ok
 test_config_context_hash_binds_tx_signature_flag (test_tx_signatures.TestTransactionSignatures.test_config_context_hash_binds_tx_signature_flag) ... ok
 test_insufficient_balance_does_not_burn_nonce (test_tx_signatures.TestTransactionSignatures.test_insufficient_balance_does_not_burn_nonce) ... ok
 test_registered_sender_enforces_sig_even_in_non_strict_mode (test_tx_signatures.TestTransactionSignatures.test_registered_sender_enforces_sig_even_in_non_strict_mode) ... ok
@@ -57,6 +60,6 @@ test_reject_wrong_pubkey_signature (test_tx_signatures.TestTransactionSignatures
 test_signed_transfer_succeeds_and_advances_nonce (test_tx_signatures.TestTransactionSignatures.test_signed_transfer_succeeds_and_advances_nonce) ... ok
 
 ----------------------------------------------------------------------
-Ran 31 tests in 0.719s
+Ran 34 tests in 0.844s
 
 OK

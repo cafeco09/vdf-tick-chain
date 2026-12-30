@@ -1,5 +1,5 @@
 [Node A - Baseline 1x] LOCKED: 40 coins from Alice -> Bob (Unlocks at Tick #2)
-[Node A] Mined Tick #1 | tip=16861ef3ff30...
+[Node A] Mined Tick #1 | tip=81c00c89b80d...
 [Node B - Fast ASIC 3x] LOCKED: 40 coins from Alice -> Charlie (Unlocks at Tick #2) (competing fork)
 [Node A] Mined Tick #2 | balances={'Alice': 60, 'Bob': 60, 'Charlie': 0}
 [Node B] Mined Tick #1 | balances={'Alice': 60, 'Bob': 20, 'Charlie': 0}

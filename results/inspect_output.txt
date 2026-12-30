@@ -2,13 +2,13 @@
 {
   "magic": "VDFT",
   "cmd": "tick",
-  "payload_len": 1181,
-  "checksum_hex": "52a62cdc",
-  "header_hex": "564446547469636b00000000000000000000049d52a62cdc",
-  "total_wire_bytes": 1205
+  "payload_len": 1200,
+  "checksum_hex": "07716166",
+  "header_hex": "564446547469636b0000000000000000000004b007716166",
+  "total_wire_bytes": 1224
 }
 
-=== 2. FULL DECODED BLOCK PAYLOAD (bytes 24..1204) ===
+=== 2. FULL DECODED BLOCK PAYLOAD (bytes 24..1223) ===
 {
   "header": {
     "prev_hash": "3f8c27f0139979ecad1ef5e9079f7e5c52effbbc2588de3eb1a6ff4caa31ba88",
@@ -34,6 +34,7 @@
         "status": "UNLOCKED"
       }
     ],
+    "scheduled_txs": [],
     "active_intervals_count": 2,
     "expired_pruned": 1,
     "balances_snapshot": {
@@ -60,9 +61,9 @@
     }
   ],
   "integrity_footer": {
-    "merkle_root": "c0dd1c09c9b79b34779c9d39ca743d08f2acdbee1d9da3efea4d58ff8c09337c",
-    "validator_pubkey": "859d67cc1ba0947ec72d280a8c307c6169e5b69067122e7aba5f730738286b5b",
-    "validator_signature": "a8fe26b17e1894072e73358b6cffbcbfa14509a1162b2c57f13870aa0eccad6c41e5b01773f2726c96f628c3175eea7af975599c35d4709decf09569d0eb550f"
+    "merkle_root": "b1896ecb6348887fd4966f821b0c9bea40b8cf4f7d5491229b82954dffd719b6",
+    "validator_pubkey": "51c8ecc3ededf9e32a8b0c962976b3c60f305678e9550d7e16211fe5dd43d885",
+    "validator_signature": "9afec82c1312ebcdfd934b1cacb3e0a52b0853446bffbe779f98fba546aa7d0a589406024dda1619823d8ad5b6239df7e2fa5d10e03084837ff5e861e1100307"
   }
 }
 
