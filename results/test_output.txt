@@ -19,7 +19,7 @@ test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wi
 test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.009s
+Ran 18 tests in 0.017s
 
 OK
 
@@ -44,6 +44,6 @@ test_reject_wrong_pubkey_signature (test_tx_signatures.TestTransactionSignatures
 test_signed_transfer_succeeds_and_advances_nonce (test_tx_signatures.TestTransactionSignatures.test_signed_transfer_succeeds_and_advances_nonce) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.006s
+Ran 18 tests in 0.011s
 
 OK
