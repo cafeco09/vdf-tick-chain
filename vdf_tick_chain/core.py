@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from .config import ChainConfig
+from .modes import MultiValidator, SingleAuthority
 from .vdf import compute_vdf_with_proof, verify_vdf
 
 MAGIC_BYTES = b"VDFT"
@@ -252,6 +253,8 @@ class VDFTickChain:
         config: Optional[ChainConfig] = None,
         account_pubkeys: Optional[Dict[str, str]] = None,
         require_tx_signatures: Optional[bool] = None,
+        validators: Optional[List[str]] = None,
+        consensus: Optional[Any] = None,
     ):
         self.config = config or ChainConfig(vdf_steps=vdf_steps_per_tick)
         self.vdf_steps = self.config.vdf_steps
@@ -269,10 +272,35 @@ class VDFTickChain:
         elif validator_pubkey_hex is not None:
             self.validator_private_key = None
             self.validator_pubkey_hex = validator_pubkey_hex
+        elif validators:
+            if genesis_block is None:
+                raise ValueError("Provide validator_private_key when creating a multi-validator chain without genesis_block")
+            self.validator_private_key = None
+            self.validator_pubkey_hex = validators[0]
         else:
             priv, pub_hex = generate_validator_keypair()
             self.validator_private_key = priv
             self.validator_pubkey_hex = pub_hex
+
+        self.validators: List[str] = list(validators) if validators is not None else [self.validator_pubkey_hex]
+        if not self.validators:
+            raise ValueError("validators list cannot be empty")
+
+        if consensus is not None:
+            self.consensus = consensus
+        elif self.mode == "multi_validator":
+            self.consensus = MultiValidator(
+                validators=self.validators,
+                max_fork_ahead=self.config.max_fork_ahead,
+            )
+        elif self.mode == "single_authority":
+            self.consensus = SingleAuthority(authority_pubkey=self.validator_pubkey_hex)
+        else:
+            raise ValueError(f"Unknown consensus mode: {self.mode!r}")
+
+        if self.mode == "multi_validator" and self.validator_private_key is not None:
+            if self.validator_pubkey_hex not in self.validators:
+                raise ValueError("Local validator_pubkey_hex must be included in validators list")
 
         self.account_pubkeys: Dict[str, str] = {}
         self.account_nonces: Dict[str, int] = {}
@@ -288,6 +316,7 @@ class VDFTickChain:
 
         if genesis_block is not None:
             self.chain.append(genesis_block)
+            self.record_block_equivocation(genesis_block)
         else:
             self._mine_genesis()
 
@@ -324,6 +353,11 @@ class VDFTickChain:
         )
         genesis.seal(priv)
         self.chain.append(genesis)
+        self.consensus.record_and_check_equivocation(
+            genesis.validator_pubkey,
+            genesis.tick_height,
+            genesis.merkle_root,
+        )
 
     def schedule_transfer(
         self,
@@ -392,10 +426,82 @@ class VDFTickChain:
         self.pending_events.append(event)
         return event
 
+    def _is_block_eligible(self, block: TickBlock, prev_block: Optional[TickBlock]) -> bool:
+        if prev_block is None:
+            if self.mode == "multi_validator":
+                banned = getattr(self.consensus, "banned", set())
+                return block.validator_pubkey in self.validators and block.validator_pubkey not in banned
+            return self.consensus.is_eligible(block.validator_pubkey, 0, b"", self.validators)
+        try:
+            prev_vdf = bytes.fromhex(prev_block.vdf_output)
+        except ValueError:
+            return False
+        return self.consensus.is_eligible(
+            block.validator_pubkey,
+            block.tick_height,
+            prev_vdf,
+            self.validators,
+        )
+
+    def record_block_equivocation(self, block: TickBlock) -> bool:
+        """Verifies block signature first, then checks/bans equivocation via consensus strategy."""
+        if compute_merkle_root(block.body_dict()) != block.merkle_root:
+            return False
+        if not block.verify_signature():
+            return False
+        return self.consensus.record_and_check_equivocation(
+            block.validator_pubkey,
+            block.tick_height,
+            block.merkle_root,
+        )
+
+    def choose_fork(self, a: TickBlock, b: TickBlock, prev_vdf: Optional[bytes] = None) -> Optional[TickBlock]:
+        """Delegates competing-branch selection to the active consensus strategy."""
+        if prev_vdf is None:
+            prev_vdf = bytes.fromhex(self.chain[-1].vdf_output)
+        return self.consensus.choose_fork(a, b, prev_vdf, self.validators)
+
+    def accept_block(self, block: TickBlock) -> Tuple[bool, str]:
+        """Validates and appends a peer-produced block using the active consensus mode."""
+        if block.mode != self.mode:
+            return False, f"REJECTED: mode mismatch ({block.mode!r} != {self.mode!r})"
+        if block.vdf_steps != self.vdf_steps:
+            return False, f"REJECTED: vdf_steps mismatch ({block.vdf_steps} != {self.vdf_steps})"
+        prev = self.chain[-1]
+        if block.prev_hash != prev.merkle_root:
+            return False, "REJECTED: prev_hash does not extend chain tip"
+        if block.tick_height != prev.tick_height + 1:
+            return False, f"REJECTED: tick_height ({block.tick_height}) != expected ({prev.tick_height + 1})"
+        if compute_merkle_root(block.body_dict()) != block.merkle_root:
+            return False, "REJECTED: merkle_root mismatch"
+        if not block.verify_signature():
+            return False, "REJECTED: invalid Ed25519 block signature"
+        if self.consensus.record_and_check_equivocation(
+            block.validator_pubkey,
+            block.tick_height,
+            block.merkle_root,
+        ):
+            return False, f"REJECTED: equivocation detected for validator {block.validator_pubkey[:16]}..."
+        if not self._is_block_eligible(block, prev):
+            return False, f"REJECTED: validator {block.validator_pubkey[:16]}... not eligible for Tick #{block.tick_height}"
+        if not verify_vdf(prev.merkle_root, block.vdf_output, self.vdf_steps, mode=self.vdf_mode, proof=block.vdf_proof):
+            return False, "REJECTED: invalid VDF output or proof"
+        self.chain.append(block)
+        self.tick_height = block.tick_height
+        self.balances = dict(block.balances_snapshot)
+        return True, f"ACCEPTED: Tick #{block.tick_height}"
+
     def advance_tick(self) -> TickBlock:
         priv = self._require_private_key()
         prev = self.chain[-1]
-        self.tick_height += 1
+        next_tick = self.tick_height + 1
+        prev_vdf = bytes.fromhex(prev.vdf_output)
+        if not self.consensus.is_eligible(self.validator_pubkey_hex, next_tick, prev_vdf, self.validators):
+            raise PermissionError(
+                f"Validator {self.validator_pubkey_hex[:16]}... is not eligible to produce Tick #{next_tick} "
+                f"in mode={self.mode!r}"
+            )
+        self.tick_height = next_tick
         vdf_out, vdf_proof = compute_vdf_with_proof(prev.merkle_root, self.vdf_steps, mode=self.vdf_mode)
 
         unlocked_now: List[Dict[str, Any]] = []
@@ -430,10 +536,16 @@ class VDFTickChain:
             balances_snapshot=dict(self.balances),
         )
         block.seal(priv)
+        self.consensus.record_and_check_equivocation(
+            block.validator_pubkey,
+            block.tick_height,
+            block.merkle_root,
+        )
         self.chain.append(block)
         return block
 
     def verify_chain(self) -> bool:
+        seen_blocks: Dict[Tuple[str, int], str] = {}
         for i, block in enumerate(self.chain):
             if block.mode != self.mode:
                 return False
@@ -441,13 +553,20 @@ class VDFTickChain:
                 return False
             if compute_merkle_root(block.body_dict()) != block.merkle_root:
                 return False
-            if not block.verify_signature(self.validator_pubkey_hex):
+            if not block.verify_signature():
+                return False
+            key = (block.validator_pubkey, block.tick_height)
+            existing = seen_blocks.get(key)
+            if existing is not None and existing != block.merkle_root:
+                return False
+            seen_blocks[key] = block.merkle_root
+            prev = self.chain[i - 1] if i > 0 else None
+            if not self._is_block_eligible(block, prev):
                 return False
             if i == 0:
                 if block.tick_height != 0 or not verify_vdf("GENESIS_SEED", block.vdf_output, self.vdf_steps, mode=self.vdf_mode, proof=block.vdf_proof):
                     return False
             else:
-                prev = self.chain[i - 1]
                 if block.prev_hash != prev.merkle_root:
                     return False
                 if block.tick_height != prev.tick_height + 1:
