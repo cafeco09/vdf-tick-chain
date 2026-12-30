@@ -2,14 +2,47 @@
 {
   "magic": "VDFT",
   "cmd": "tick",
-  "payload_len": 973,
-  "checksum_hex": "18387a61",
-  "header_hex": "564446547469636b0000000000000000000003cd18387a61",
-  "total_wire_bytes": 997
+  "payload_len": 1181,
+  "checksum_hex": "42f71ad5",
+  "header_hex": "564446547469636b00000000000000000000049d42f71ad5",
+  "total_wire_bytes": 1205
 }
 
-=== 2. FULL DECODED BLOCK PAYLOAD (bytes 24..996) ===
+=== 2. FULL DECODED BLOCK PAYLOAD (bytes 24..1204) ===
 {
+  "header": {
+    "prev_hash": "3f8c27f0139979ecad1ef5e9079f7e5c52effbbc2588de3eb1a6ff4caa31ba88",
+    "tick_height": 3,
+    "vdf_output": "af067156697c9feb26a446e075cec32b0d808515740cf955e63de4e325fbc5f2",
+    "vdf_steps": 10000,
+    "mode": "single_authority"
+  },
+  "state_and_releases": {
+    "unlocked_coins": [
+      {
+        "amount": 40,
+        "receiver": "Bob",
+        "release_tick": 3,
+        "sender": "Alice",
+        "status": "UNLOCKED"
+      },
+      {
+        "amount": 15,
+        "receiver": "Charlie",
+        "release_tick": 3,
+        "sender": "Treasury",
+        "status": "UNLOCKED"
+      }
+    ],
+    "active_intervals_count": 2,
+    "expired_pruned": 1,
+    "balances_snapshot": {
+      "Alice": 60,
+      "Bob": 60,
+      "Charlie": 15,
+      "Treasury": 85
+    }
+  },
   "events": [
     {
       "causal_parent_hash": "3f8c27f0139979ec...",
@@ -26,41 +59,10 @@
       "state_hash": "819f1486af8330d5"
     }
   ],
-  "header": {
-    "prev_hash": "3f8c27f0139979ecad1ef5e9079f7e5c52effbbc2588de3eb1a6ff4caa31ba88",
-    "tick_height": 3,
-    "vdf_output": "af067156697c9feb26a446e075cec32b0d808515740cf955e63de4e325fbc5f2",
-    "vdf_steps": 10000
-  },
   "integrity_footer": {
-    "merkle_root": "366344c8723e885090bbfe286ad31c55b284379560d579ee1fe06cc4929d4f3f",
-    "validator_signature": "8474149bc258eea5ccc20178089861fe"
-  },
-  "state_and_releases": {
-    "active_intervals_count": 2,
-    "balances_snapshot": {
-      "Alice": 60,
-      "Bob": 60,
-      "Charlie": 15,
-      "Treasury": 85
-    },
-    "expired_pruned": 1,
-    "unlocked_coins": [
-      {
-        "amount": 40,
-        "receiver": "Bob",
-        "release_tick": 3,
-        "sender": "Alice",
-        "status": "UNLOCKED"
-      },
-      {
-        "amount": 15,
-        "receiver": "Charlie",
-        "release_tick": 3,
-        "sender": "Treasury",
-        "status": "UNLOCKED"
-      }
-    ]
+    "merkle_root": "c0dd1c09c9b79b34779c9d39ca743d08f2acdbee1d9da3efea4d58ff8c09337c",
+    "validator_pubkey": "418ceb73e22f22c47be968747d3c88c190f18a8a250e11f73800b247967bbea7",
+    "validator_signature": "7170935fcfb93a27bb22c0d5e8a10d1b7ad06e8876269c254945180a3c199b43a40e6f20eaf5a8321f74ed2b0f5161c2a45d898e54f7b7a2f673b02e3a20360f"
   }
 }
 

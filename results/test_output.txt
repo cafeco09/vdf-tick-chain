@@ -1,3 +1,4 @@
+=== Core Tests (test_vdf_tick_chain.py) ===
 test_chain_verification_detects_tampered_block (test_vdf_tick_chain.TestVDFTickChain.test_chain_verification_detects_tampered_block) ... ok
 test_exact_balance_drain_and_overspend (test_vdf_tick_chain.TestVDFTickChain.test_exact_balance_drain_and_overspend) ... ok
 test_genesis_initial_state (test_vdf_tick_chain.TestVDFTickChain.test_genesis_initial_state) ... ok
@@ -18,6 +19,31 @@ test_wire_format_detects_tampering (test_vdf_tick_chain.TestVDFTickChain.test_wi
 test_wire_format_round_trip (test_vdf_tick_chain.TestVDFTickChain.test_wire_format_round_trip) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.012s
+Ran 18 tests in 0.009s
+
+OK
+
+=== Package Tests (tests/) ===
+test_equivocation_bans_validator (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_equivocation_bans_validator) ... ok
+test_fork_choice_prefers_leader_signed_branch (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_fork_choice_prefers_leader_signed_branch) ... ok
+test_fork_choice_rejects_excessive_speedup (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_fork_choice_rejects_excessive_speedup) ... ok
+test_leader_election_is_deterministic (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_leader_election_is_deterministic) ... ok
+test_mode_mismatch_rejected_on_deserialize (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_mode_mismatch_rejected_on_deserialize) ... ok
+test_non_leader_block_rejected (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_non_leader_block_rejected) ... ok
+test_real_vdf_mode_refuses_without_chiavdf (test_multi_validator.TestMultiValidatorAndVDFQuarantine.test_real_vdf_mode_refuses_without_chiavdf) ... ok
+test_config_context_hash_binds_tx_signature_flag (test_tx_signatures.TestTransactionSignatures.test_config_context_hash_binds_tx_signature_flag) ... ok
+test_insufficient_balance_does_not_burn_nonce (test_tx_signatures.TestTransactionSignatures.test_insufficient_balance_does_not_burn_nonce) ... ok
+test_registered_sender_enforces_sig_even_in_non_strict_mode (test_tx_signatures.TestTransactionSignatures.test_registered_sender_enforces_sig_even_in_non_strict_mode) ... ok
+test_reject_forged_signature (test_tx_signatures.TestTransactionSignatures.test_reject_forged_signature) ... ok
+test_reject_invalid_register_account_pubkey (test_tx_signatures.TestTransactionSignatures.test_reject_invalid_register_account_pubkey) ... ok
+test_reject_missing_and_empty_signature (test_tx_signatures.TestTransactionSignatures.test_reject_missing_and_empty_signature) ... ok
+test_reject_replay_and_wrong_nonce (test_tx_signatures.TestTransactionSignatures.test_reject_replay_and_wrong_nonce) ... ok
+test_reject_tampered_payload_after_signing (test_tx_signatures.TestTransactionSignatures.test_reject_tampered_payload_after_signing) ... ok
+test_reject_unregistered_sender_in_strict_mode (test_tx_signatures.TestTransactionSignatures.test_reject_unregistered_sender_in_strict_mode) ... ok
+test_reject_wrong_pubkey_signature (test_tx_signatures.TestTransactionSignatures.test_reject_wrong_pubkey_signature) ... ok
+test_signed_transfer_succeeds_and_advances_nonce (test_tx_signatures.TestTransactionSignatures.test_signed_transfer_succeeds_and_advances_nonce) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.006s
 
 OK
