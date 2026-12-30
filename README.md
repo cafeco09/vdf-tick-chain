@@ -37,5 +37,5 @@ vdf-tick-chain/
 ## Limitations & Prototype Boundaries
 
 * **Fixed 1024-bit `chiavdf` discriminant:** `DEFAULT_DISCRIMINANT_BITS = 1024` matches the fixed 1024-bit discriminant (`BQFC_MAX_D_BITS` in `chiavdf/src/bqfc.h`, 100-byte compressed form) compiled into prebuilt `chiavdf` PyPI wheels. `vdf.py` rejects other sizes with `ValueError`.
-* **Transaction-signature replay:** Sender signatures are verified when entering `schedule_transfer()`, while locked transfers stay in `self.scheduled_releases` until their `release_tick` arrives.
+* **Transaction-signature replay:** Sender signatures are verified when entering `schedule_transfer()`, and `scheduled_txs` are now embedded in each `TickBlock`'s Merkle-bound `state_and_releases` payload so nodes can independently verify history via `replay_chain_state()`.
 * **Networking & persistence:** Multi-validator gossip, Sybil resistance, slashable equivocation proofs, and persistent storage are not implemented.

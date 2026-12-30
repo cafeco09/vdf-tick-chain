@@ -124,6 +124,7 @@ class TickBlock:
     vdf_steps: int
     mode: str = "single_authority"
     unlocked_coins: List[Dict[str, Any]] = field(default_factory=list)
+    scheduled_txs: List[Dict[str, Any]] = field(default_factory=list)
     active_intervals_count: int = 0
     expired_pruned: int = 0
     events: List[Dict[str, Any]] = field(default_factory=list)
@@ -145,6 +146,7 @@ class TickBlock:
             },
             "state_and_releases": {
                 "unlocked_coins": self.unlocked_coins,
+                "scheduled_txs": self.scheduled_txs,
                 "active_intervals_count": self.active_intervals_count,
                 "expired_pruned": self.expired_pruned,
                 "balances_snapshot": self.balances_snapshot,
@@ -221,6 +223,7 @@ class TickBlock:
             vdf_steps=header["vdf_steps"],
             mode=block_mode,
             unlocked_coins=state["unlocked_coins"],
+            scheduled_txs=state.get("scheduled_txs", []),
             active_intervals_count=state["active_intervals_count"],
             expired_pruned=state["expired_pruned"],
             events=data["events"],
@@ -310,6 +313,7 @@ class VDFTickChain:
 
         self.balances: Dict[str, int] = dict(initial_balances or {"Alice": 100, "Bob": 20, "Charlie": 0})
         self.scheduled_releases: List[ScheduledRelease] = []
+        self.pending_scheduled_txs: List[Dict[str, Any]] = []
         self.pending_events: List[EventAttestation] = []
         self.chain: List[TickBlock] = []
         self.tick_height = 0
@@ -401,6 +405,15 @@ class VDFTickChain:
         if must_verify and tx_nonce is not None:
             self.account_nonces[sender] = tx_nonce + 1
 
+        tx_record = {
+            "sender": sender,
+            "receiver": receiver,
+            "amount": amount,
+            "release_tick": release_tick,
+            "nonce": tx_nonce,
+            "signature_hex": signature_hex or "",
+        }
+        self.pending_scheduled_txs.append(tx_record)
         self.scheduled_releases.append(
             ScheduledRelease(
                 sender=sender,
@@ -521,6 +534,8 @@ class VDFTickChain:
 
         events_to_include = [asdict(e) for e in self.pending_events]
         self.pending_events = []
+        txs_to_include = list(self.pending_scheduled_txs)
+        self.pending_scheduled_txs = []
 
         block = TickBlock(
             prev_hash=prev.merkle_root,
@@ -530,6 +545,7 @@ class VDFTickChain:
             vdf_steps=self.vdf_steps,
             mode=self.mode,
             unlocked_coins=unlocked_now,
+            scheduled_txs=txs_to_include,
             active_intervals_count=len(self.scheduled_releases),
             expired_pruned=expired_pruned,
             events=events_to_include,
@@ -574,3 +590,104 @@ class VDFTickChain:
                 if not verify_vdf(prev.merkle_root, block.vdf_output, self.vdf_steps, mode=self.vdf_mode, proof=block.vdf_proof):
                     return False
         return True
+
+    def replay_chain_state(
+        self,
+        account_pubkeys: Optional[Dict[str, str]] = None,
+        require_tx_signatures: Optional[bool] = None,
+        initial_balances: Optional[Dict[str, int]] = None,
+    ) -> Tuple[bool, str]:
+        """
+        Independently replays block history from genesis, verifying VDFs, signatures,
+        scheduled_txs signatures/nonces, escrow locks/releases, and balance snapshots.
+        """
+        if not self.chain:
+            return False, "EMPTY_CHAIN"
+        if not self.verify_chain():
+            return False, "CHAIN_VERIFICATION_FAILED"
+
+        pubkeys = dict(self.account_pubkeys)
+        if account_pubkeys:
+            pubkeys.update(account_pubkeys)
+        strict_sigs = self.require_tx_signatures if require_tx_signatures is None else require_tx_signatures
+
+        genesis = self.chain[0]
+        balances = dict(initial_balances) if initial_balances is not None else dict(genesis.balances_snapshot)
+        nonces: Dict[str, int] = {acct: 0 for acct in pubkeys}
+        escrows: List[Dict[str, Any]] = []
+
+        for idx, block in enumerate(self.chain):
+            if idx == 0:
+                if block.balances_snapshot != balances:
+                    return False, "GENESIS_BALANCE_MISMATCH"
+                continue
+
+            # 1. Replay scheduled_txs included in this tick
+            for tx in block.scheduled_txs:
+                sender = tx.get("sender", "")
+                receiver = tx.get("receiver", "")
+                amount = tx.get("amount", 0)
+                release_tick = tx.get("release_tick", 0)
+                tx_nonce = tx.get("nonce")
+                sig_hex = tx.get("signature_hex", "")
+
+                must_verify = strict_sigs or (sender in pubkeys) or bool(sig_hex)
+                if must_verify:
+                    pk_hex = pubkeys.get(sender)
+                    if not pk_hex:
+                        return False, f"MISSING_PUBKEY:{sender}"
+                    if not sig_hex:
+                        return False, f"MISSING_TX_SIGNATURE:tick={block.tick_height}"
+                    expected_nonce = nonces.get(sender, 0)
+                    if tx_nonce != expected_nonce:
+                        return False, f"NONCE_MISMATCH:tick={block.tick_height}:{tx_nonce}!={expected_nonce}"
+                    msg = transfer_signing_bytes(sender, receiver, amount, release_tick, expected_nonce)
+                    if not verify_signature(pk_hex, msg, sig_hex):
+                        return False, f"INVALID_TX_SIGNATURE:tick={block.tick_height}"
+                    nonces[sender] = expected_nonce + 1
+
+                if not isinstance(amount, int) or amount <= 0:
+                    return False, f"INVALID_AMOUNT:tick={block.tick_height}"
+                if release_tick <= block.tick_height:
+                    return False, f"INVALID_RELEASE_TICK:tick={block.tick_height}"
+                avail = balances.get(sender, 0)
+                if avail < amount:
+                    return False, f"INSUFFICIENT_BALANCE:tick={block.tick_height}:{sender}"
+                balances[sender] = avail - amount
+                escrows.append({
+                    "sender": sender,
+                    "receiver": receiver,
+                    "amount": amount,
+                    "release_tick": release_tick,
+                    "nonce": tx_nonce,
+                    "signature_hex": sig_hex,
+                })
+
+            # 2. Release escrows due at this tick
+            unlocked_expected: List[Dict[str, Any]] = []
+            still_locked: List[Dict[str, Any]] = []
+            for item in escrows:
+                if item["release_tick"] == block.tick_height:
+                    balances[item["receiver"]] = balances.get(item["receiver"], 0) + item["amount"]
+                    unlocked_expected.append({**item, "status": "UNLOCKED"})
+                elif item["release_tick"] > block.tick_height:
+                    still_locked.append(item)
+            escrows = still_locked
+
+            # Verify unlocked coins match when block records them
+            if block.unlocked_coins:
+                normalized_actual = [
+                    {k: v for k, v in entry.items() if k != "status"}
+                    for entry in block.unlocked_coins
+                ]
+                normalized_expected = [
+                    {k: v for k, v in entry.items() if k != "status"}
+                    for entry in unlocked_expected
+                ]
+                if normalized_actual != normalized_expected:
+                    return False, f"UNLOCKED_COINS_MISMATCH:tick={block.tick_height}"
+
+            if block.balances_snapshot != balances:
+                return False, f"BALANCE_SNAPSHOT_MISMATCH:tick={block.tick_height}"
+
+        return True, f"REPLAY_OK:ticks={len(self.chain) - 1}"
