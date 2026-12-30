@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from .config import ChainConfig
-from .vdf import compute_vdf, verify_vdf
+from .vdf import compute_vdf_with_proof, verify_vdf
 
 MAGIC_BYTES = b"VDFT"
 HEADER_SIZE = 24
@@ -130,6 +130,7 @@ class TickBlock:
     merkle_root: str = ""
     validator_pubkey: str = ""
     validator_signature: str = ""
+    vdf_proof: str = ""
 
     def body_dict(self) -> Dict[str, Any]:
         return {
@@ -139,6 +140,7 @@ class TickBlock:
                 "vdf_output": self.vdf_output,
                 "vdf_steps": self.vdf_steps,
                 "mode": self.mode,
+                **({"vdf_proof": self.vdf_proof} if self.vdf_proof else {}),
             },
             "state_and_releases": {
                 "unlocked_coins": self.unlocked_coins,
@@ -225,6 +227,7 @@ class TickBlock:
             merkle_root=footer["merkle_root"],
             validator_pubkey=footer["validator_pubkey"],
             validator_signature=footer["validator_signature"],
+            vdf_proof=header.get("vdf_proof", ""),
         )
 
         expected_root = compute_merkle_root(block.body_dict())
@@ -309,11 +312,12 @@ class VDFTickChain:
 
     def _mine_genesis(self) -> None:
         priv = self._require_private_key()
-        vdf_out = compute_vdf("GENESIS_SEED", self.vdf_steps, mode=self.vdf_mode)
+        vdf_out, vdf_proof = compute_vdf_with_proof("GENESIS_SEED", self.vdf_steps, mode=self.vdf_mode)
         genesis = TickBlock(
             prev_hash="0" * 64,
             tick_height=0,
             vdf_output=vdf_out,
+            vdf_proof=vdf_proof,
             vdf_steps=self.vdf_steps,
             mode=self.mode,
             balances_snapshot=dict(self.balances),
@@ -392,7 +396,7 @@ class VDFTickChain:
         priv = self._require_private_key()
         prev = self.chain[-1]
         self.tick_height += 1
-        vdf_out = compute_vdf(prev.merkle_root, self.vdf_steps, mode=self.vdf_mode)
+        vdf_out, vdf_proof = compute_vdf_with_proof(prev.merkle_root, self.vdf_steps, mode=self.vdf_mode)
 
         unlocked_now: List[Dict[str, Any]] = []
         remaining: List[ScheduledRelease] = []
@@ -416,6 +420,7 @@ class VDFTickChain:
             prev_hash=prev.merkle_root,
             tick_height=self.tick_height,
             vdf_output=vdf_out,
+            vdf_proof=vdf_proof,
             vdf_steps=self.vdf_steps,
             mode=self.mode,
             unlocked_coins=unlocked_now,
@@ -439,7 +444,7 @@ class VDFTickChain:
             if not block.verify_signature(self.validator_pubkey_hex):
                 return False
             if i == 0:
-                if block.tick_height != 0 or not verify_vdf("GENESIS_SEED", block.vdf_output, self.vdf_steps, mode=self.vdf_mode):
+                if block.tick_height != 0 or not verify_vdf("GENESIS_SEED", block.vdf_output, self.vdf_steps, mode=self.vdf_mode, proof=block.vdf_proof):
                     return False
             else:
                 prev = self.chain[i - 1]
@@ -447,6 +452,6 @@ class VDFTickChain:
                     return False
                 if block.tick_height != prev.tick_height + 1:
                     return False
-                if not verify_vdf(prev.merkle_root, block.vdf_output, self.vdf_steps, mode=self.vdf_mode):
+                if not verify_vdf(prev.merkle_root, block.vdf_output, self.vdf_steps, mode=self.vdf_mode, proof=block.vdf_proof):
                     return False
         return True

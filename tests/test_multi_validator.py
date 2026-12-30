@@ -1,4 +1,6 @@
+import sys
 import unittest
+from unittest import mock
 from vdf_tick_chain import (
     TickBlock,
     compute_vdf_simulated,
@@ -67,8 +69,9 @@ class TestMultiValidatorAndVDFQuarantine(unittest.TestCase):
         self.assertIs(self.mv.choose_fork(normal, too_far, self.prev_vdf), normal)
 
     def test_real_vdf_mode_refuses_without_chiavdf(self):
-        with self.assertRaises(RuntimeError):
-            verify_vdf("seed", "00", steps=10, mode="real")
+        with mock.patch.dict(sys.modules, {"chiavdf": None}):
+            with self.assertRaises(RuntimeError):
+                verify_vdf("seed", "00", steps=10, mode="real")
 
     def test_mode_mismatch_rejected_on_deserialize(self):
         priv, pub = self.keys[0]
