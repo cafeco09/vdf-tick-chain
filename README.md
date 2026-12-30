@@ -1,3 +1,5 @@
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25815838.svg)](https://doi.org/10.5281/zenodo.25815838)
+
 # vdf-tick-chain
 
 A research reference prototype exploring discrete **VDF-driven tick chains** with scheduled-release coin escrow, interval-bounded event attestations, Ed25519 block and transaction authentication, a binary TCP wire format, and pluggable consensus strategies wired directly into `VDFTickChain`.
